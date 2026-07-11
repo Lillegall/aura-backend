@@ -1,3 +1,4 @@
+Server · JS
 /**
  * AURA — Backend minimale
  * Fa da ponte tra il frontend (browser) e l'API di Claude.
@@ -9,23 +10,23 @@
  *   3. npm start
  *   4. il server gira su http://localhost:3001
  */
-
+ 
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
-
+ 
 const app = express();
 const PORT = process.env.PORT || 3001;
 const API_KEY = process.env.ANTHROPIC_API_KEY;
-
+ 
 if (!API_KEY) {
   console.error('\n❌ ERRORE: manca ANTHROPIC_API_KEY nel file .env\n');
   process.exit(1);
 }
-
+ 
 app.use(cors());
 app.use(express.json({ limit: '2mb' }));
-
+ 
 /**
  * Chiamata generica a Claude, usata da tutti gli endpoint sotto.
  * Forza una risposta JSON pulita secondo lo schema passato.
@@ -48,36 +49,39 @@ async function askClaude(systemPrompt, userPrompt, schemaHint) {
       messages: [{ role: 'user', content: userPrompt }]
     })
   });
-
+ 
   if (!res.ok) {
     const bodyText = await res.text().catch(() => '(nessun corpo)');
     throw new Error(`Claude API HTTP ${res.status}: ${bodyText.slice(0, 300)}`);
   }
-
+ 
   const data = await res.json();
   const text = data.content.map(b => b.text || '').join('\n').trim();
   const clean = text.replace(/^```json/i, '').replace(/^```/, '').replace(/```$/i, '').trim();
-
+ 
   try {
     return JSON.parse(clean);
   } catch (e) {
     throw new Error('Risposta di Claude non era JSON valido: ' + text.slice(0, 300));
   }
 }
-
+ 
 /* ---------------------------------------------------------
    ENDPOINT: analisi situazione (schermata Home -> Analizza)
    --------------------------------------------------------- */
 app.post('/api/analyze-situation', async (req, res) => {
-  const { text } = req.body;
+  const { text, knownSign } = req.body;
   if (!text || !text.trim()) {
     return res.status(400).json({ error: 'Campo "text" mancante o vuoto' });
   }
   try {
+    const signHint = knownSign
+      ? `Il segno zodiacale della persona coinvolta è già noto: ${knownSign}. Usalo come base dell'interpretazione.`
+      : `Se il testo menziona o lascia intuire un segno zodiacale, identificalo e usalo come base dell'interpretazione. Se non è rilevabile, usa un'interpretazione basata sulla dinamica descritta senza inventare un segno.`;
     const result = await askClaude(
-      `Sei Aura, un coach relazionale che usa segno zodiacale e ascendente come modello interpretativo per aiutare le persone a comunicare meglio, senza mai sembrare un'app di oroscopi generica. Tono empatico, concreto, mai new-age.`,
-      `Analizza questa situazione descritta dall'utente e produci un'analisi utile:\n\n"${text}"`,
-      `{"summary": "riassunto empatico breve", "whatsHappening": "cosa probabilmente sta succedendo, 2-3 frasi", "strategy": "strategia consigliata concreta, 2-3 frasi", "avoid": "cosa evitare, 2-3 frasi", "message": "un messaggio pronto da inviare via WhatsApp, tono naturale", "detectedSign": "segno zodiacale rilevante se menzionato o deducibile, altrimenti stringa vuota"}`
+      `Sei Aura, un coach relazionale che usa segno zodiacale e ascendente come modello interpretativo per aiutare le persone a comunicare meglio, senza mai sembrare un'app di oroscopi generica. Tono empatico, concreto, mai new-age. Il segno zodiacale è spesso l'unica informazione caratterizzante che l'utente conosce della persona coinvolta: quando è noto o rilevabile, nominalo ESPLICITAMENTE per nome nel campo "whatsHappening" (es. "Con un segno di Leone..." oppure "Trattandosi di un/una Leone..."), non lasciarlo implicito.`,
+      `${signHint}\n\nAnalizza questa situazione descritta dall'utente e produci un'analisi utile:\n\n"${text}"`,
+      `{"summary": "riassunto empatico breve", "whatsHappening": "cosa probabilmente sta succedendo, DEVE nominare esplicitamente il segno zodiacale se noto o rilevabile, 2-3 frasi", "strategy": "strategia consigliata concreta, 2-3 frasi", "avoid": "cosa evitare, 2-3 frasi", "message": "un messaggio pronto da inviare via WhatsApp, tono naturale", "detectedSign": "segno zodiacale usato nell'analisi, altrimenti stringa vuota"}`
     );
     res.json(result);
   } catch (err) {
@@ -85,7 +89,7 @@ app.post('/api/analyze-situation', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
-
+ 
 /* ---------------------------------------------------------
    ENDPOINT: migliora messaggio (schermata Analisi)
    --------------------------------------------------------- */
@@ -104,7 +108,7 @@ app.post('/api/improve-message', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
-
+ 
 /* ---------------------------------------------------------
    ENDPOINT: analisi messaggio (schermata Messaggi)
    --------------------------------------------------------- */
@@ -123,7 +127,7 @@ app.post('/api/analyze-message', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
-
+ 
 /* ---------------------------------------------------------
    ENDPOINT: cambia tono (schermata Messaggi)
    --------------------------------------------------------- */
@@ -142,7 +146,7 @@ app.post('/api/change-tone', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
-
+ 
 /* ---------------------------------------------------------
    ENDPOINT: analisi chat (schermata Chat)
    --------------------------------------------------------- */
@@ -161,7 +165,7 @@ app.post('/api/analyze-chat', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
-
+ 
 /* ---------------------------------------------------------
    ENDPOINT: strategia coach (schermata Coach)
    --------------------------------------------------------- */
@@ -186,15 +190,18 @@ app.post('/api/coach-strategy', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
-
+ 
 /* ---------------------------------------------------------
    Health check — utile per verificare che il server sia su
    --------------------------------------------------------- */
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', message: 'Aura backend è attivo' });
 });
-
+ 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`\n✅ Aura backend in ascolto sulla porta ${PORT}`);
   console.log(`   Prova: /api/health\n`);
 });
+ 
+
+
