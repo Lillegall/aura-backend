@@ -1,36 +1,19 @@
-Server · JS
-/**
- * AURA — Backend minimale
- * Fa da ponte tra il frontend (browser) e l'API di Claude.
- * La chiave API vive SOLO qui, mai nel browser.
- *
- * Avvio:
- *   1. npm install
- *   2. crea un file .env con dentro: ANTHROPIC_API_KEY=sk-ant-xxxxx
- *   3. npm start
- *   4. il server gira su http://localhost:3001
- */
- 
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
- 
+
 const app = express();
 const PORT = process.env.PORT || 3001;
 const API_KEY = process.env.ANTHROPIC_API_KEY;
- 
+
 if (!API_KEY) {
   console.error('\n❌ ERRORE: manca ANTHROPIC_API_KEY nel file .env\n');
   process.exit(1);
 }
- 
+
 app.use(cors());
 app.use(express.json({ limit: '2mb' }));
- 
-/**
- * Chiamata generica a Claude, usata da tutti gli endpoint sotto.
- * Forza una risposta JSON pulita secondo lo schema passato.
- */
+
 async function askClaude(systemPrompt, userPrompt, schemaHint) {
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
@@ -49,26 +32,23 @@ async function askClaude(systemPrompt, userPrompt, schemaHint) {
       messages: [{ role: 'user', content: userPrompt }]
     })
   });
- 
+
   if (!res.ok) {
     const bodyText = await res.text().catch(() => '(nessun corpo)');
     throw new Error(`Claude API HTTP ${res.status}: ${bodyText.slice(0, 300)}`);
   }
- 
+
   const data = await res.json();
   const text = data.content.map(b => b.text || '').join('\n').trim();
   const clean = text.replace(/^```json/i, '').replace(/^```/, '').replace(/```$/i, '').trim();
- 
+
   try {
     return JSON.parse(clean);
   } catch (e) {
     throw new Error('Risposta di Claude non era JSON valido: ' + text.slice(0, 300));
   }
 }
- 
-/* ---------------------------------------------------------
-   ENDPOINT: analisi situazione (schermata Home -> Analizza)
-   --------------------------------------------------------- */
+
 app.post('/api/analyze-situation', async (req, res) => {
   const { text, knownSign } = req.body;
   if (!text || !text.trim()) {
@@ -89,10 +69,7 @@ app.post('/api/analyze-situation', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
- 
-/* ---------------------------------------------------------
-   ENDPOINT: migliora messaggio (schermata Analisi)
-   --------------------------------------------------------- */
+
 app.post('/api/improve-message', async (req, res) => {
   const { message, context } = req.body;
   if (!message) return res.status(400).json({ error: 'Campo "message" mancante' });
@@ -108,10 +85,7 @@ app.post('/api/improve-message', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
- 
-/* ---------------------------------------------------------
-   ENDPOINT: analisi messaggio (schermata Messaggi)
-   --------------------------------------------------------- */
+
 app.post('/api/analyze-message', async (req, res) => {
   const { text } = req.body;
   if (!text || !text.trim()) return res.status(400).json({ error: 'Campo "text" mancante o vuoto' });
@@ -127,10 +101,7 @@ app.post('/api/analyze-message', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
- 
-/* ---------------------------------------------------------
-   ENDPOINT: cambia tono (schermata Messaggi)
-   --------------------------------------------------------- */
+
 app.post('/api/change-tone', async (req, res) => {
   const { message, tone } = req.body;
   if (!message || !tone) return res.status(400).json({ error: 'Campi "message" e "tone" richiesti' });
@@ -146,10 +117,7 @@ app.post('/api/change-tone', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
- 
-/* ---------------------------------------------------------
-   ENDPOINT: analisi chat (schermata Chat)
-   --------------------------------------------------------- */
+
 app.post('/api/analyze-chat', async (req, res) => {
   const { text } = req.body;
   if (!text || !text.trim()) return res.status(400).json({ error: 'Campo "text" mancante o vuoto' });
@@ -165,10 +133,7 @@ app.post('/api/analyze-chat', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
- 
-/* ---------------------------------------------------------
-   ENDPOINT: strategia coach (schermata Coach)
-   --------------------------------------------------------- */
+
 app.post('/api/coach-strategy', async (req, res) => {
   const { followupType, context } = req.body;
   if (!followupType) return res.status(400).json({ error: 'Campo "followupType" mancante' });
@@ -190,18 +155,12 @@ app.post('/api/coach-strategy', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
- 
-/* ---------------------------------------------------------
-   Health check — utile per verificare che il server sia su
-   --------------------------------------------------------- */
+
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', message: 'Aura backend è attivo' });
 });
- 
+
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`\n✅ Aura backend in ascolto sulla porta ${PORT}`);
   console.log(`   Prova: /api/health\n`);
 });
- 
-
-
